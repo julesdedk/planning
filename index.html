@@ -66,7 +66,7 @@
   </div>
 </div>
 
-<div class="note" id="versionPage" style="text-align:center">Page téléphone — version 1.1 (couleurs par poste) — 20/12/2026</div>
+<div class="note" id="versionPage" style="text-align:center">Page téléphone — version 1.2 (ronds de couleur dans l'agenda) — 20/12/2026</div>
 
 <noscript><p style="text-align:center">JavaScript est nécessaire pour afficher le planning.</p></noscript>
 
@@ -138,6 +138,21 @@
     return { bg: '#E5E7EB', text: '#374151' };
   }
 
+  // ---------- rond de couleur devant le titre de l'événement (les agendas affichent les emojis, pas les couleurs d'un .ics) ----------
+  function pastille(codeStr) {
+    var c = String(codeStr || '').toUpperCase().replace(/\s+/g, '').replace(/_/g, '');
+    if (c.indexOf('1018') >= 0) return '🟣 ';
+    if (c.indexOf('JINFO') >= 0) return '🔵 ';
+    if (c.indexOf('TPA') >= 0) return '🟤 ';
+    if (c.indexOf('JQ') >= 0) return '🟡 ';
+    if (c === 'N' || c.indexOf('NDIM') >= 0) return '⚫ ';
+    if (c.indexOf('BIO') >= 0) return '🟢 ';
+    if (c.indexOf('BAC') >= 0) return '🟠 ';
+    if (c.indexOf('H') >= 0 && c.indexOf('RH') < 0) return '🔴 ';
+    if (c.charAt(0) === 'W') return '🔵 ';
+    return '';
+  }
+
   // ---------- affichage (uniquement textContent : aucun HTML venant du lien) ----------
   function hm(min) { return pad(Math.floor(min / 60)) + 'h' + pad(min % 60); }
 
@@ -182,7 +197,7 @@
       L.push('BEGIN:VEVENT',
         'UID:' + p.year + pad(p.month) + pad(day) + '-' + nameKey + '-' + code.replace(/[^A-Za-z0-9]/g, '') + '@planning-chcalais',
         'DTSTAMP:' + stamp,
-        'SUMMARY:' + esc(code),
+        'SUMMARY:' + esc(pastille(code) + code),
         'DTSTART:' + f(ds, hh.s),
         'DTEND:' + f(de, hh.e),
         'DESCRIPTION:' + esc('Planning CH Calais - Laboratoire\nPoste: ' + code),
