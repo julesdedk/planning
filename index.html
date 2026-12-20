@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="light dark">
+<!-- Aucune requête réseau possible depuis cette page : le planning reste sur le téléphone -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Planning – ajouter à mon agenda</title>
+<style>
+  :root { --bg:#f3f4f6; --card:#ffffff; --text:#111827; --muted:#6b7280; --accent:#0d9488; --accent-text:#ffffff;
+          --work:#d1fae5; --work-text:#065f46; --mod:#d97706; --mod-bg:#fffbe6; --border:#e5e7eb; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#0f172a; --card:#1e293b; --text:#f1f5f9; --muted:#94a3b8; --accent:#2dd4bf; --accent-text:#042f2e;
+            --work:#134e4a; --work-text:#ccfbf1; --mod:#f97316; --mod-bg:#451a03; --border:#334155; }
+  }
+  * { box-sizing: border-box; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
+  body { margin: 0; padding: 14px; background: var(--bg); color: var(--text); }
+  .card { max-width: 520px; margin: 0 auto; background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 16px; }
+  h1 { font-size: 20px; margin: 0 0 2px 0; }
+  .sub { color: var(--muted); font-size: 14px; margin-bottom: 12px; }
+  .btn { display: block; width: 100%; border: 0; border-radius: 12px; padding: 14px; font-size: 16px; font-weight: 700; cursor: pointer; margin-top: 10px; }
+  .btn-main { background: var(--accent); color: var(--accent-text); }
+  .btn-alt { background: transparent; color: var(--text); border: 1px solid var(--border); }
+  .grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; margin: 8px 0; }
+  .dow { text-align: center; font-size: 11px; color: var(--muted); padding-bottom: 2px; }
+  .cell { min-height: 44px; border: 1px solid var(--border); border-radius: 6px; padding: 2px 2px 3px; text-align: center; overflow: hidden; }
+  .cell .n { display: block; font-size: 11px; color: var(--muted); text-align: left; padding-left: 2px; }
+  .cell .c { display: block; font-size: 10px; font-weight: 700; line-height: 1.15; word-break: break-word; }
+  .cell.work { background: var(--work); color: var(--work-text); border-color: transparent; }
+  .cell.mod { border: 2px solid var(--mod); background: var(--mod-bg); color: var(--text); }
+  .legend { font-size: 13px; margin: 6px 0 0 0; padding: 0; list-style: none; }
+  .legend li { padding: 3px 0; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; gap: 10px; }
+  .note { font-size: 12px; color: var(--muted); margin-top: 10px; line-height: 1.4; }
+  .warn { background: var(--mod-bg); border: 1px solid var(--mod); border-radius: 10px; padding: 10px; font-size: 13px; margin: 8px 0; }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+<div class="card">
+  <div id="vide">
+    <h1>📅 Planning</h1>
+    <p class="sub">Cette page affiche un planning à partir d'un QR code.</p>
+    <p>Sur l'ordinateur, ouvre la page du planning, choisis ton nom puis clique sur <b>« 📱 QR téléphone »</b>. Scanne ensuite le QR code avec l'appareil photo de ton téléphone.</p>
+  </div>
+
+  <div id="erreur" class="hidden">
+    <h1>⚠️ QR code illisible</h1>
+    <p id="erreurTexte" class="sub"></p>
+    <p>Reprends un nouveau QR code depuis la page du planning.</p>
+  </div>
+
+  <div id="plan" class="hidden">
+    <h1 id="titre"></h1>
+    <div class="sub" id="sousTitre"></div>
+    <div id="avert" class="warn hidden"></div>
+    <div class="grid" id="grille"></div>
+    <ul class="legend" id="legende"></ul>
+    <button class="btn btn-main" id="btnAgenda" type="button">📲 Ajouter à mon agenda</button>
+    <button class="btn btn-alt hidden" id="btnPartage" type="button">↗️ Partager le fichier (FamilyWall, autre appli…)</button>
+    <div class="note" id="aide">Le fichier .ics est créé sur ton téléphone. Ouvre-le ensuite avec ton agenda. Si tu rescannes un planning modifié, les postes déjà ajoutés sont mis à jour sans doublon (selon l'application d'agenda).</div>
+    <div class="note">🔒 Rien n'est envoyé sur internet : le planning reste dans ce lien et sur ton téléphone.</div>
+  </div>
+</div>
+
+<noscript><p style="text-align:center">JavaScript est nécessaire pour afficher le planning.</p></noscript>
+
+<script>
+(function () {
+  'use strict';
+  var MOIS = ['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
+  var JOURS = ['Lun','Mar','Mer','Jeu','Ven','Sam','Dim'];
+  var plan = null;
+
+  function $(id) { return document.getElementById(id); }
+  function pad(n) { return String(n).padStart(2, '0'); }
+
+  // ---------- décodage + validation (le contenu vient d'un lien : on ne lui fait jamais confiance) ----------
+  function fromBase64Url(s) {
+    s = s.replace(/-/g, '+').replace(/_/g, '/');
+    while (s.length % 4) s += '=';
+    var bin = atob(s), bytes = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  }
+
+  function parse(fragment) {
+    if (fragment.length > 6000) throw new Error('Lien trop long.');
+    var o;
+    try { o = JSON.parse(fromBase64Url(fragment)); } catch (e) { throw new Error('Le contenu du lien est incomplet ou abîmé.'); }
+    if (!o || typeof o !== 'object' || o.v !== 1) throw new Error('Version de QR code inconnue.');
+    var m = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(String(o.m));
+    if (!m) throw new Error('Mois invalide.');
+    var year = +m[1], month = +m[2], dim = new Date(year, month, 0).getDate();
+    var h = {}, d = {}, x = [], ignored = 0;
+    var hk = Object.keys(o.h || {});
+    if (hk.length > 40) throw new Error('Trop de codes.');
+    hk.forEach(function (code) {
+      var v = o.h[code];
+      var t = /^([01]\d|2[0-3])([0-5]\d)-([01]\d|2[0-3])([0-5]\d)$/.exec(String(v));
+      if (t && code.length <= 40) h[code] = { s: +t[1] * 60 + +t[2], e: +t[3] * 60 + +t[4], raw: String(v) };
+    });
+    Object.keys(o.d || {}).forEach(function (k) {
+      var day = +k, code = o.d[k];
+      if (/^\d{1,2}$/.test(k) && day >= 1 && day <= dim && typeof code === 'string' && h[code]) d[day] = code; else ignored++;
+    });
+    if (Object.keys(d).length === 0) throw new Error('Aucun jour de travail dans ce QR code.');
+    if (Array.isArray(o.x)) o.x.forEach(function (v) { if (Number.isInteger(v) && v >= 1 && v <= dim) x.push(v); });
+    var n = typeof o.n === 'string' ? o.n.slice(0, 60) : '';
+    return { n: n, year: year, month: month, dim: dim, h: h, d: d, x: x, ignored: ignored };
+  }
+
+  // ---------- affichage (uniquement textContent : aucun HTML venant du lien) ----------
+  function hm(min) { return pad(Math.floor(min / 60)) + 'h' + pad(min % 60); }
+
+  function render(p) {
+    $('titre').textContent = '📅 ' + (p.n || 'Planning');
+    var nbMod = p.x.filter(function (day) { return p.d[day]; }).length;
+    $('sousTitre').textContent = MOIS[p.month - 1].charAt(0).toUpperCase() + MOIS[p.month - 1].slice(1) + ' ' + p.year + ' • ' + Object.keys(p.d).length + ' jour(s) de travail' + (nbMod ? ' • ' + nbMod + ' modifié(s)' : '');
+    if (nbMod) { $('avert').textContent = '🟧 ' + nbMod + ' jour(s) modifié(s) depuis la version précédente du planning (cadre orange).'; $('avert').classList.remove('hidden'); }
+    var g = $('grille');
+    JOURS.forEach(function (j) { var e = document.createElement('div'); e.className = 'dow'; e.textContent = j; g.appendChild(e); });
+    var offset = (new Date(p.year, p.month - 1, 1).getDay() + 6) % 7;
+    for (var i = 0; i < offset; i++) g.appendChild(document.createElement('div'));
+    for (var day = 1; day <= p.dim; day++) {
+      var c = document.createElement('div'), n = document.createElement('span'), t = document.createElement('span');
+      c.className = 'cell' + (p.d[day] ? ' work' : '') + (p.x.indexOf(day) >= 0 ? ' mod' : '');
+      n.className = 'n'; n.textContent = String(day);
+      t.className = 'c'; t.textContent = p.d[day] || '';
+      c.appendChild(n); c.appendChild(t); g.appendChild(c);
+    }
+    var seen = {};
+    Object.keys(p.d).map(Number).sort(function (a, b) { return a - b; }).forEach(function (day) {
+      var code = p.d[day]; if (seen[code]) return; seen[code] = 1;
+      var li = document.createElement('li'), a = document.createElement('b'), b = document.createElement('span'), hh = p.h[code];
+      a.textContent = code; b.textContent = hm(hh.s) + ' – ' + hm(hh.e) + (hh.e <= hh.s ? ' (le lendemain)' : '');
+      li.appendChild(a); li.appendChild(b); $('legende').appendChild(li);
+    });
+    $('plan').classList.remove('hidden'); $('vide').classList.add('hidden');
+  }
+
+  // ---------- fichier .ics (mêmes identifiants stables que l'export du PC) ----------
+  function buildIcs(p) {
+    var stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+    var esc = function (t) { return String(t).replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n'); };
+    var nameKey = p.n.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    var L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//CH Calais//Planning telephone//FR', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH'];
+    Object.keys(p.d).map(Number).sort(function (a, b) { return a - b; }).forEach(function (day) {
+      var code = p.d[day], hh = p.h[code];
+      var ds = new Date(p.year, p.month - 1, day), de = new Date(p.year, p.month - 1, day + (hh.e <= hh.s ? 1 : 0));
+      var f = function (dt, min) { return dt.getFullYear() + pad(dt.getMonth() + 1) + pad(dt.getDate()) + 'T' + pad(Math.floor(min / 60)) + pad(min % 60) + '00'; };
+      L.push('BEGIN:VEVENT',
+        'UID:' + p.year + pad(p.month) + pad(day) + '-' + nameKey + '-' + code.replace(/[^A-Za-z0-9]/g, '') + '@planning-chcalais',
+        'DTSTAMP:' + stamp,
+        'SUMMARY:' + esc(code),
+        'DTSTART:' + f(ds, hh.s),
+        'DTEND:' + f(de, hh.e),
+        'DESCRIPTION:' + esc('Planning CH Calais - Laboratoire\nPoste: ' + code),
+        'END:VEVENT');
+    });
+    L.push('END:VCALENDAR');
+    return L.join('\r\n') + '\r\n';
+  }
+
+  function fileName(p) { return 'planning-' + (p.n ? p.n.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + '-' : '') + p.year + '-' + pad(p.month) + '.ics'; }
+
+  function telecharger() {
+    var blob = new Blob([buildIcs(plan)], { type: 'text/calendar;charset=utf-8' });
+    var url = URL.createObjectURL(blob), a = document.createElement('a');
+    a.href = url; a.download = fileName(plan); document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+  }
+
+  function partager() {
+    var file = new File([buildIcs(plan)], fileName(plan), { type: 'text/calendar' });
+    navigator.share({ files: [file], title: 'Planning' }).catch(function (e) { if (!e || e.name !== 'AbortError') telecharger(); });
+  }
+
+  // ---------- démarrage ----------
+  function start() {
+    var frag = (location.hash || '').replace(/^#/, '');
+    if (!frag) return;
+    try { plan = parse(frag); } catch (e) {
+      $('erreurTexte').textContent = e.message; $('erreur').classList.remove('hidden'); $('vide').classList.add('hidden'); return;
+    }
+    render(plan);
+    $('btnAgenda').addEventListener('click', telecharger);
+    try {
+      var test = new File(['x'], 'x.ics', { type: 'text/calendar' });
+      if (navigator.canShare && navigator.share && navigator.canShare({ files: [test] })) {
+        $('btnPartage').classList.remove('hidden'); $('btnPartage').addEventListener('click', partager);
+      }
+    } catch (e) { /* partage de fichier indisponible : le téléchargement suffit */ }
+  }
+  start();
+})();
+</script>
+</body>
+</html>
