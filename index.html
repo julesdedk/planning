@@ -28,11 +28,12 @@
   .dow { text-align: center; font-size: 11px; color: var(--muted); padding-bottom: 2px; }
   .cell { min-height: 44px; border: 1px solid var(--border); border-radius: 6px; padding: 2px 2px 3px; text-align: center; overflow: hidden; }
   .cell .n { display: block; font-size: 11px; color: var(--muted); text-align: left; padding-left: 2px; }
-  .cell .c { display: block; font-size: 10px; font-weight: 700; line-height: 1.15; word-break: break-word; }
-  .cell.work { background: var(--work); color: var(--work-text); border-color: transparent; }
+  .cell .c { display: block; font-size: 10px; font-weight: 700; line-height: 1.15; word-break: break-word; border-radius: 4px; padding: 2px 1px; margin-top: 1px; }
+  .cell.work { }
   .cell.mod { border: 2px solid var(--mod); background: var(--mod-bg); color: var(--text); }
   .legend { font-size: 13px; margin: 6px 0 0 0; padding: 0; list-style: none; }
   .legend li { padding: 3px 0; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; gap: 10px; }
+  .chip { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
   .note { font-size: 12px; color: var(--muted); margin-top: 10px; line-height: 1.4; }
   .warn { background: var(--mod-bg); border: 1px solid var(--mod); border-radius: 10px; padding: 10px; font-size: 13px; margin: 8px 0; }
   .hidden { display: none; }
@@ -112,6 +113,29 @@
     return { n: n, year: year, month: month, dim: dim, h: h, d: d, x: x, ignored: ignored };
   }
 
+  // ---------- couleurs : mêmes règles que la page du labo (rien n'est transmis dans le QR, tout est déduit du code et de l'horaire) ----------
+  function couleurs(codeStr, startHour) {
+    var code = String(codeStr || '').toUpperCase().replace(/\s+/g, '').replace(/_/g, '');
+    if (code.indexOf('1018') >= 0) return { bg: '#8B5CF6', text: '#FFFFFF' };
+    if (code.indexOf('JINFO') >= 0) return { bg: '#0284C7', text: '#FFFFFF' };
+    if (code.indexOf('TPA') >= 0 && code.indexOf('JQ') >= 0) return { bg: 'linear-gradient(to right, #92400E 50%, #EAB308 50%)', text: '#FFFFFF' };
+    if (code.indexOf('TPA') >= 0) return { bg: '#92400E', text: '#FFFFFF' };
+    if (code.indexOf('JQ') >= 0) return { bg: '#EAB308', text: '#1F2937' };
+    var isWeekend = code.indexOf('W') === 0 || code.indexOf('DIM') >= 0 || code.indexOf('SAM') >= 0;
+    var isBio = code.indexOf('BIO') >= 0;
+    var isH = code.indexOf('H') >= 0 && code.indexOf('RH') < 0 && code.indexOf('1018') < 0;
+    var isBac = code.indexOf('BAC') >= 0;
+    var isNuit = code === 'N' || code.indexOf('NDIM') >= 0;
+    var isMatin = (code.indexOf('M') >= 0 && code.indexOf('AM') < 0) || startHour < 8;
+    var isAM = code.indexOf('AM') >= 0 || startHour >= 12;
+    if (isNuit) return { bg: '#1E3A8A', text: '#FFFFFF' };
+    if (isWeekend) { if (isMatin) return { bg: '#7DD3FC', text: '#0369A1' }; if (isAM) return { bg: '#075985', text: '#FFFFFF' }; return { bg: '#0284C7', text: '#FFFFFF' }; }
+    if (isBio) { if (isMatin) return { bg: '#86EFAC', text: '#064E3B' }; if (isAM) return { bg: '#15803D', text: '#FFFFFF' }; return { bg: '#22C55E', text: '#FFFFFF' }; }
+    if (isH) { if (isMatin) return { bg: '#FBCFE8', text: '#831843' }; if (isAM) return { bg: '#9D174D', text: '#FFFFFF' }; return { bg: '#EC4899', text: '#FFFFFF' }; }
+    if (isBac) { if (isMatin) return { bg: '#FEF3C7', text: '#78350F' }; if (isAM) return { bg: '#B45309', text: '#FFFFFF' }; return { bg: '#F59E0B', text: '#FFFFFF' }; }
+    return { bg: '#E5E7EB', text: '#374151' };
+  }
+
   // ---------- affichage (uniquement textContent : aucun HTML venant du lien) ----------
   function hm(min) { return pad(Math.floor(min / 60)) + 'h' + pad(min % 60); }
 
@@ -129,14 +153,16 @@
       c.className = 'cell' + (p.d[day] ? ' work' : '') + (p.x.indexOf(day) >= 0 ? ' mod' : '');
       n.className = 'n'; n.textContent = String(day);
       t.className = 'c'; t.textContent = p.d[day] || '';
+      if (p.d[day]) { var col = couleurs(p.d[day], p.h[p.d[day]].s / 60); t.style.background = col.bg; t.style.color = col.text; }
       c.appendChild(n); c.appendChild(t); g.appendChild(c);
     }
     var seen = {};
     Object.keys(p.d).map(Number).sort(function (a, b) { return a - b; }).forEach(function (day) {
       var code = p.d[day]; if (seen[code]) return; seen[code] = 1;
-      var li = document.createElement('li'), a = document.createElement('b'), b = document.createElement('span'), hh = p.h[code];
+      var li = document.createElement('li'), left = document.createElement('span'), chip = document.createElement('i'), a = document.createElement('b'), b = document.createElement('span'), hh = p.h[code], cc = couleurs(code, hh.s / 60);
+      chip.className = 'chip'; chip.style.background = cc.bg;
       a.textContent = code; b.textContent = hm(hh.s) + ' – ' + hm(hh.e) + (hh.e <= hh.s ? ' (le lendemain)' : '');
-      li.appendChild(a); li.appendChild(b); $('legende').appendChild(li);
+      left.appendChild(chip); left.appendChild(a); li.appendChild(left); li.appendChild(b); $('legende').appendChild(li);
     });
     $('plan').classList.remove('hidden'); $('vide').classList.add('hidden');
   }
