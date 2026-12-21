@@ -66,7 +66,7 @@
   </div>
 </div>
 
-<div class="note" id="versionPage" style="text-align:center">Page téléphone — version 1.2 (ronds de couleur dans l'agenda) — 20/12/2026</div>
+<div class="note" id="versionPage" style="text-align:center">Page téléphone — version 1.3 (codes week-end et nuit férié) — 20/12/2026</div>
 
 <noscript><p style="text-align:center">JavaScript est nécessaire pour afficher le planning.</p></noscript>
 
@@ -127,7 +127,7 @@
     var isBio = code.indexOf('BIO') >= 0;
     var isH = code.indexOf('H') >= 0 && code.indexOf('RH') < 0 && code.indexOf('1018') < 0;
     var isBac = code.indexOf('BAC') >= 0;
-    var isNuit = code === 'N' || code.indexOf('NDIM') >= 0;
+    var isNuit = code === 'N' || code.indexOf('NDIM') >= 0 || code === 'NFER';
     var isMatin = (code.indexOf('M') >= 0 && code.indexOf('AM') < 0) || startHour < 8;
     var isAM = code.indexOf('AM') >= 0 || startHour >= 12;
     if (isNuit) return { bg: '#1E3A8A', text: '#FFFFFF' };
@@ -145,7 +145,7 @@
     if (c.indexOf('JINFO') >= 0) return '🔵 ';
     if (c.indexOf('TPA') >= 0) return '🟤 ';
     if (c.indexOf('JQ') >= 0) return '🟡 ';
-    if (c === 'N' || c.indexOf('NDIM') >= 0) return '⚫ ';
+    if (c === 'N' || c.indexOf('NDIM') >= 0 || c === 'NFER') return '⚫ ';
     if (c.indexOf('BIO') >= 0) return '🟢 ';
     if (c.indexOf('BAC') >= 0) return '🟠 ';
     if (c.indexOf('H') >= 0 && c.indexOf('RH') < 0) return '🔴 ';
